@@ -1,0 +1,31 @@
+name: Build SmartStudy APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - utama
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Flet CLI
+        run: pip install --upgrade pip flet
+
+      - name: Build Android APK
+        run: flet build apk --project SmartStudy --org com.smartstudy.app
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartStudy-APK
+          path: build/apk/*.apk
