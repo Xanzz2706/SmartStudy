@@ -18,13 +18,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Flet CLI
+      - name: Install Flet
         run: pip install --upgrade pip flet
 
-      - name: Build Android APK
-        run: flet build apk --project SmartStudy --org com.smartstudy.app
+      - name: Build APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: flet build apk --project smartstudy --org com.smartstudy.app
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SmartStudy-APK
