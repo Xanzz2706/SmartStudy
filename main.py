@@ -61,7 +61,7 @@ def main(page: ft.Page):
 
     status_teks = ft.Text(value="", size=12, color=ft.Colors.BLUE_700)
     riwayat_list = ft.Column(spacing=8)
-    btn_kirim = ft.Button(text="Cari Solusi")
+    btn_kirim = ft.Button("Cari Solusi")
 
     def muat_riwayat():
         riwayat_list.controls.clear()
