@@ -2,17 +2,25 @@ import os
 import threading
 import flet as ft
 
-from database import init_db, simpan_riwayat, ambil_riwayat
 from ai_helper import jawab_soal
+from database import ambil_riwayat, init_db, simpan_riwayat
 
 
-def main(page: ft.Page):
+def main(page: ft.Page) -> None:
     page.title = "SmartStudy AI"
     page.theme_mode = ft.ThemeMode.LIGHT
     page.scroll = ft.ScrollMode.AUTO
     page.padding = 16
 
     init_db()
+    ui_lock = threading.Lock()
+
+    api_key_input = ft.TextField(
+        label="Gemini API Key (opsional jika sudah ada di ENV)",
+        value=os.environ.get("GEMINI_API_KEY", "").strip(),
+        password=True,
+        can_reveal_password=True,
+    )
 
     jenjang_dd = ft.Dropdown(
         label="Jenjang",
@@ -63,16 +71,21 @@ def main(page: ft.Page):
     riwayat_list = ft.Column(spacing=8)
     btn_kirim = ft.Button("Cari Solusi")
 
-    def muat_riwayat():
+    def render_riwayat() -> None:
         riwayat_list.controls.clear()
         items = ambil_riwayat(limit=15)
         if not items:
-            riwayat_list.controls.append(ft.Text("Belum ada riwayat soal tersimpan.", size=12))
-        for item in items:
-            ringkas = item["pertanyaan"].replace("\n", " ")[:60]
-            judul = f"[{item['jenjang']} • {item['mapel']} • {item['tingkat']}] {ringkas}"
+            riwayat_list.controls.append(
+                ft.Text("Belum ada riwayat soal tersimpan.", size=12)
+            )
+            return
 
-            def buka_item(e, data=item):
+        for item in items:
+            ringkas = str(item["pertanyaan"]).replace("\n", " ")[:60]
+            judul = f"[{item['jenjang']} • {item['mapel']} • {item['tingkat']}] {ringkas}"
+            data_salinan = dict(item)
+
+            def buka_item(e, data=data_salinan):
                 jenjang_dd.value = data["jenjang"]
                 mapel_dd.value = data["mapel"]
                 tingkat_dd.value = data["tingkat"]
@@ -95,36 +108,63 @@ def main(page: ft.Page):
                     )
                 )
             )
+
+    def muat_riwayat() -> None:
+        render_riwayat()
         page.update()
 
-    def proses_soal(jenjang, mapel, tingkat, pertanyaan):
-        jawaban = jawab_soal(jenjang, mapel, tingkat, pertanyaan)
+    def proses_soal(
+        jenjang: str,
+        mapel: str,
+        tingkat: str,
+        pertanyaan: str,
+        api_key_val: str,
+    ) -> None:
+        jawaban = jawab_soal(
+            jenjang,
+            mapel,
+            tingkat,
+            pertanyaan,
+            api_key_override=api_key_val,
+        )
         if not jawaban.startswith("Error:") and not jawaban.startswith("Terjadi kendala"):
             simpan_riwayat(jenjang, mapel, tingkat, pertanyaan, jawaban)
-        hasil_teks.value = jawaban
-        status_teks.value = "Selesai."
-        btn_kirim.disabled = False
-        muat_riwayat()
 
-    def on_klik_kirim(e):
+        with ui_lock:
+            hasil_teks.value = jawaban
+            status_teks.value = "Selesai."
+            btn_kirim.disabled = False
+            render_riwayat()
+            page.update()
+
+    def on_klik_kirim(e) -> None:
         pertanyaan = (soal_input.value or "").strip()
+        api_key_val = (api_key_input.value or os.environ.get("GEMINI_API_KEY", "")).strip()
+
         if not pertanyaan:
             status_teks.value = "Silakan tulis soal terlebih dahulu."
             page.update()
             return
 
-        if not os.environ.get("GEMINI_API_KEY", "").strip():
-            status_teks.value = "GEMINI_API_KEY belum terdeteksi di environment."
+        if not api_key_val:
+            status_teks.value = "Silakan isi Gemini API Key terlebih dahulu."
             page.update()
             return
 
-        btn_kirim.disabled = True
-        status_teks.value = "Sedang menyusun penjelasan..."
-        page.update()
+        with ui_lock:
+            btn_kirim.disabled = True
+            status_teks.value = "Sedang menyusun penjelasan..."
+            page.update()
 
         threading.Thread(
             target=proses_soal,
-            args=(jenjang_dd.value, mapel_dd.value, tingkat_dd.value, pertanyaan),
+            args=(
+                jenjang_dd.value or "SMP",
+                mapel_dd.value or "Matematika",
+                tingkat_dd.value or "Langkah Demi Langkah",
+                pertanyaan,
+                api_key_val,
+            ),
             daemon=True,
         ).start()
 
@@ -133,6 +173,7 @@ def main(page: ft.Page):
     page.add(
         ft.Text("SmartStudy AI", size=22, weight=ft.FontWeight.BOLD),
         ft.Text("Bantu jawab & pahami soal sekolah bertingkat", size=13),
+        api_key_input,
         jenjang_dd,
         mapel_dd,
         tingkat_dd,
@@ -143,7 +184,7 @@ def main(page: ft.Page):
         ft.Text("Solusi & Penjelasan", size=16, weight=ft.FontWeight.BOLD),
         ft.Container(
             padding=12,
-            border=ft.border.all(1, ft.Colors.OUTLINE_VARIANT),
+            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
             border_radius=8,
             content=hasil_teks,
         ),

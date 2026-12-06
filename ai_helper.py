@@ -5,16 +5,34 @@ GEMINI_MODEL = "gemini-2.5-flash"
 API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
 ARAHAN_TINGKAT = {
-    "Dasar": "Gunakan bahasa yang sangat sederhana dan ramah anak sekolah. Fokus pada konsep inti atau rumus dasar agar mudah dipahami sejak awal.",
-    "Langkah Demi Langkah": "Uraikan penyelesaian secara runtut langkah demi langkah tanpa melompati hitungan atau logika penting.",
-    "Analisis Mendalam": "Jelaskan konsep lanjutan, alasan di balik setiap langkah, jebakan umum pada soal tipe ini, serta trik atau strategi penyelesaian yang efisien.",
+    "Dasar": (
+        "Gunakan bahasa yang sangat sederhana dan ramah anak sekolah. "
+        "Fokus pada konsep inti atau rumus dasar agar mudah dipahami sejak awal."
+    ),
+    "Langkah Demi Langkah": (
+        "Uraikan penyelesaian secara runtut langkah demi langkah tanpa melompati "
+        "hitungan atau logika penting."
+    ),
+    "Analisis Mendalam": (
+        "Jelaskan konsep lanjutan, alasan di balik setiap langkah, jebakan umum pada "
+        "soal tipe ini, serta trik atau strategi penyelesaian yang efisien."
+    ),
 }
 
 
-def jawab_soal(jenjang: str, mapel: str, tingkat: str, pertanyaan: str) -> str:
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+def jawab_soal(
+    jenjang: str,
+    mapel: str,
+    tingkat: str,
+    pertanyaan: str,
+    api_key_override: str = "",
+) -> str:
+    api_key = (api_key_override or os.environ.get("GEMINI_API_KEY", "")).strip()
     if not api_key:
-        return "Error: GEMINI_API_KEY belum diatur. Jalankan: export GEMINI_API_KEY='KUNCI_API_ANDA'"
+        return (
+            "Error: GEMINI_API_KEY belum diisi. Masukkan API Key pada kolom API Key "
+            "di aplikasi atau atur environment variable GEMINI_API_KEY."
+        )
 
     arahan_khusus = ARAHAN_TINGKAT.get(tingkat, ARAHAN_TINGKAT["Langkah Demi Langkah"])
 
@@ -33,7 +51,7 @@ def jawab_soal(jenjang: str, mapel: str, tingkat: str, pertanyaan: str) -> str:
     payload = {
         "contents": [
             {
-                "parts": [{"text": prompt}]
+                "parts": [{"text": prompt}],
             }
         ],
         "generationConfig": {
@@ -41,10 +59,15 @@ def jawab_soal(jenjang: str, mapel: str, tingkat: str, pertanyaan: str) -> str:
         },
     }
 
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+    }
+
     try:
         response = requests.post(
             API_URL,
-            params={"key": api_key},
+            headers=headers,
             json=payload,
             timeout=30,
         )
@@ -56,7 +79,14 @@ def jawab_soal(jenjang: str, mapel: str, tingkat: str, pertanyaan: str) -> str:
             return "Maaf, tidak ada respons jawaban yang dihasilkan."
 
         parts = candidates[0].get("content", {}).get("parts", [])
-        teks = "".join(p.get("text", "") for p in parts if "text" in p).strip()
+        teks = "".join(
+            str(p.get("text", "")) for p in parts if isinstance(p, dict) and "text" in p
+        ).strip()
         return teks or "Maaf, teks jawaban kosong."
+    except requests.exceptions.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else "unknown"
+        return f"Terjadi kendala HTTP ({status_code}) saat menghubungi Gemini API."
     except requests.exceptions.RequestException as exc:
         return f"Terjadi kendala koneksi atau API: {exc}"
+    except ValueError:
+        return "Terjadi kendala saat membaca respons JSON dari Gemini API."

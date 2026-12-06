@@ -1,17 +1,30 @@
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "smartstudy.db"
+
+def _tentukan_db_path() -> Path:
+    storage_dir = (
+        os.environ.get("FLET_APP_STORAGE_DATA")
+        or os.environ.get("FLET_APP_STORAGE_TEMP")
+        or ""
+    ).strip()
+    base_dir = Path(storage_dir) if storage_dir else Path(__file__).resolve().parent
+    base_dir.mkdir(parents=True, exist_ok=True)
+    return base_dir / "smartstudy.db"
 
 
-def get_connection():
-    conn = sqlite3.connect(DB_PATH)
+DB_PATH = _tentukan_db_path()
+
+
+def get_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     return conn
 
 
-def init_db():
+def init_db() -> None:
     with get_connection() as conn:
         conn.execute(
             """
@@ -29,7 +42,9 @@ def init_db():
         conn.commit()
 
 
-def simpan_riwayat(jenjang: str, mapel: str, tingkat: str, pertanyaan: str, jawaban: str) -> int:
+def simpan_riwayat(
+    jenjang: str, mapel: str, tingkat: str, pertanyaan: str, jawaban: str
+) -> int:
     with get_connection() as conn:
         cursor = conn.execute(
             """
@@ -39,10 +54,10 @@ def simpan_riwayat(jenjang: str, mapel: str, tingkat: str, pertanyaan: str, jawa
             (jenjang, mapel, tingkat, pertanyaan, jawaban),
         )
         conn.commit()
-        return cursor.lastrowid
+        return int(cursor.lastrowid or 0)
 
 
-def ambil_riwayat(limit: int = 20):
+def ambil_riwayat(limit: int = 20) -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute(
             """
