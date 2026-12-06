@@ -18,25 +18,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Flutter SDK
-        run: |
-          git clone https://github.com/flutter/flutter.git -b stable --depth 1 "$HOME/flutter"
-          export PATH="$HOME/flutter/bin:$HOME/flutter/bin/cache/dart-sdk/bin:$PATH"
-          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
-          echo "$HOME/flutter/bin/cache/dart-sdk/bin" >> "$GITHUB_PATH"
-          flutter --version
-          flutter precache --android
-          yes | flutter doctor --android-licenses || true
-
       - name: Install Flet
         run: pip install --upgrade pip flet
 
       - name: Build APK
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          export PATH="$HOME/flutter/bin:$HOME/flutter/bin/cache/dart-sdk/bin:$PATH"
-          flet build apk --project smartstudy --org com.smartstudy.app
+        run: yes | flet build apk --project smartstudy --org com.smartstudy.app
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
